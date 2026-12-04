@@ -69,7 +69,7 @@ void FBetterHLSLHighlighter::ParseTokens(const TArray<FHLSLToken>& Tokens, FText
 	HLSLIndex = Tree.HLSLIndex;
 	InVariables = Tree.InVariables;
 	OutVariables = Tree.OutVariables;
-	
+
 	for (auto& Statement : Program)
 	{
 		if (Statement)
@@ -114,7 +114,6 @@ void FBetterHLSLHighlighter::ProcessTokens(const TArray<FHLSLToken>& Tokens,
 		{
 		// All of these tokens use the normal text color
 		case EHLSLTokenType::False:
-		case EHLSLTokenType::Null:
 		case EHLSLTokenType::True:
 		case EHLSLTokenType::Assignment:
 		case EHLSLTokenType::BooleanNot:
@@ -164,6 +163,13 @@ void FBetterHLSLHighlighter::ProcessTokens(const TArray<FHLSLToken>& Tokens,
 		case EHLSLTokenType::Unknown:
 			break;
 
+		case EHLSLTokenType::Buffer:
+		case EHLSLTokenType::Matrix:
+		case EHLSLTokenType::Vector:
+			RunInfo.Name = TEXT("SyntaxHighlight.HLSL.CustomType");
+			TokenStyle.SetColorAndOpacity(Colors.CustomTypeColor);
+			break;
+
 		case EHLSLTokenType::Number:
 			RunInfo.Name = TEXT("SyntaxHighlight.HLSL.Number");
 			TokenStyle.SetColorAndOpacity(Colors.NumberColor);
@@ -200,7 +206,12 @@ void FBetterHLSLHighlighter::ProcessTokens(const TArray<FHLSLToken>& Tokens,
 			TokenStyle.SetColorAndOpacity(Colors.FlowControlColor);
 			break;
 
-		case EHLSLTokenType::PrimitiveType:
+		case EHLSLTokenType::Bool:
+		case EHLSLTokenType::Half:
+		case EHLSLTokenType::Float:
+		case EHLSLTokenType::Double:
+		case EHLSLTokenType::Uint:
+		case EHLSLTokenType::Int:
 			RunInfo.Name = TEXT("SyntaxHighlight.HLSL.PrimitiveType");
 			TokenStyle.SetColorAndOpacity(Colors.PrimitiveTypeColor);
 			break;

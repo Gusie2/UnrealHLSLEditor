@@ -138,7 +138,8 @@ private:
 	bool Match(EHLSLTokenType Type);
 
 	// Checks if the next token has the given type, never consumes that token
-	bool Check(EHLSLTokenType Type);
+	bool Check(EHLSLTokenType Type, int32 Offset = 0);
+	bool Check(const TArray<EHLSLTokenType>& Types, int32 Offset = 0);
 
 	// Checks if we are at the end of the token string
 	bool AtEnd();
@@ -153,7 +154,13 @@ private:
 	/// Also consumes the token if it is present
 	/// @param Type The type of token to check for
 	/// @param ErrorMessage The error message to display when the token was not found
-	FHLSLToken Consume(EHLSLTokenType Type, FString ErrorMessage);
+	FHLSLToken Consume(EHLSLTokenType Type, const FString& ErrorMessage);
+
+	/// Requires the next token to be of one of the given types, otherwise reports an error.
+	/// Also consumes the token if it matches
+	/// @param Types The types of tokens to check for
+	/// @param ErrorMessage The error message to display when the token was not found
+	FHLSLToken Consume(const TArray<EHLSLTokenType>& Types, const FString& ErrorMessage);
 
 	// Looks back to the previously consumed token
 	FHLSLToken Previous();

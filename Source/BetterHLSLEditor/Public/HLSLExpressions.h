@@ -25,7 +25,7 @@ public:
 
 	virtual bool IsAssignable() const = 0;
 
-	virtual EValueType GetType() const = 0;
+	//virtual EValueType GetType() const = 0;
 
 	// Debug function to print the tree as a string representation
 	virtual FString Print() const = 0;
@@ -127,7 +127,7 @@ public:
 
 	virtual bool IsAssignable() const override { return false; }
 
-	virtual EValueType GetType() const override { return Type; }
+	virtual EValueType GetType() const { return Type; }
 
 	EValueType Type; // String representation of the literal value, as it is in the source code
 };

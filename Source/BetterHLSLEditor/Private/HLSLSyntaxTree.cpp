@@ -46,7 +46,7 @@ TSharedPtr<FStatement> FHLSLSyntaxTree::InOutStatement()
 	{
 		FHLSLToken InOutKeyword = Previous();
 
-		FHLSLToken Type = Consume(EHLSLTokenType::PrimitiveType, "Expected a type after in out declaration");
+		FHLSLToken Type = Advance(); // We perform the check for a valid type later
 
 		FHLSLToken Name = Consume(EHLSLTokenType::CustomIdentifier, "Expected an identifier");
 
@@ -118,7 +118,7 @@ TSharedPtr<FStatement> FHLSLSyntaxTree::OutStatement()
 	{
 		FHLSLToken InOutKeyword = Previous();
 
-		FHLSLToken Type = Consume(EHLSLTokenType::PrimitiveType, "Expected a type after in out declaration");
+		FHLSLToken Type = Advance(); // We perform the check for a valid type later
 
 		FHLSLToken Name = Consume(EHLSLTokenType::CustomIdentifier, "Expected an identifier");
 
@@ -189,7 +189,10 @@ TSharedPtr<FStatement> FHLSLSyntaxTree::InStatement()
 	{
 		FHLSLToken InOutKeyword = Previous();
 
-		Match(EHLSLTokenType::PrimitiveType);
+		Match({
+			EHLSLTokenType::Bool, EHLSLTokenType::Half, EHLSLTokenType::Float, EHLSLTokenType::Double,
+			EHLSLTokenType::Uint, EHLSLTokenType::Int
+		});
 
 		FHLSLToken Name = Consume(EHLSLTokenType::CustomIdentifier, "Expected an identifier");
 
@@ -233,7 +236,10 @@ TSharedPtr<FStatement> FHLSLSyntaxTree::Declaration()
 {
 	try
 	{
-		if (Match(EHLSLTokenType::PrimitiveType))
+		if (Match({
+			EHLSLTokenType::Bool, EHLSLTokenType::Half, EHLSLTokenType::Float, EHLSLTokenType::Double,
+			EHLSLTokenType::Uint, EHLSLTokenType::Int
+		}))
 		{
 			return VariableDeclaration();
 		}
@@ -347,7 +353,10 @@ TSharedPtr<FStatement> FHLSLSyntaxTree::ForStatement()
 	{
 		Initializer = nullptr;
 	}
-	else if (Match(EHLSLTokenType::PrimitiveType))
+	else if (Match({
+		EHLSLTokenType::Bool, EHLSLTokenType::Half, EHLSLTokenType::Float, EHLSLTokenType::Double, EHLSLTokenType::Uint,
+		EHLSLTokenType::Int
+	}))
 	{
 		Initializer = VariableDeclaration();
 	}
@@ -666,7 +675,11 @@ TSharedPtr<FExpression> FHLSLSyntaxTree::Unary()
 		return MakeShared<FUnary>(Operator, Unary());
 	}
 
-	if (Check(EHLSLTokenType::LeftParenthesis) && Peek(1).Type == EHLSLTokenType::PrimitiveType)
+	if (Check(EHLSLTokenType::LeftParenthesis) && Check({
+		                                                    EHLSLTokenType::Bool, EHLSLTokenType::Half,
+		                                                    EHLSLTokenType::Float, EHLSLTokenType::Double,
+		                                                    EHLSLTokenType::Uint, EHLSLTokenType::Int
+	                                                    }, 1))
 	{
 		Advance(); // Consume the parenthesis
 		FHLSLToken TypeName = Advance(); // Consume the typename
@@ -710,7 +723,10 @@ TSharedPtr<FExpression> FHLSLSyntaxTree::PropertyAccess()
 // call			→ ( ( FUNCTION | TYPE ) "(" arguments? ")" ) | primary ;
 TSharedPtr<FExpression> FHLSLSyntaxTree::Call()
 {
-	if (Match({EHLSLTokenType::Function, EHLSLTokenType::PrimitiveType}))
+	if (Match({
+		EHLSLTokenType::Function, EHLSLTokenType::Bool, EHLSLTokenType::Half, EHLSLTokenType::Float,
+		EHLSLTokenType::Double, EHLSLTokenType::Uint, EHLSLTokenType::Int
+	}))
 	{
 		Consume(EHLSLTokenType::LeftParenthesis, "Expected '(' after function name");
 		return FinishCall(Previous());
@@ -789,13 +805,10 @@ TSharedPtr<FExpression> FHLSLSyntaxTree::Primary()
 
 bool FHLSLSyntaxTree::Match(const TArray<EHLSLTokenType>& Types)
 {
-	for (EHLSLTokenType Type : Types)
+	if (Check(Types))
 	{
-		if (Check(Type))
-		{
-			Advance(); // Consume the token
-			return true;
-		}
+		Advance(); // Consume the token
+		return true;
 	}
 
 	return false;
@@ -812,10 +825,25 @@ bool FHLSLSyntaxTree::Match(EHLSLTokenType Type)
 	return false;
 }
 
-bool FHLSLSyntaxTree::Check(EHLSLTokenType Type)
+bool FHLSLSyntaxTree::Check(const EHLSLTokenType Type, const int32 Offset)
 {
 	if (AtEnd()) return false;
-	return Peek().Type == Type;
+	return Peek(Offset).Type == Type;
+}
+
+bool FHLSLSyntaxTree::Check(const TArray<EHLSLTokenType>& Types, const int32 Offset)
+{
+	if (AtEnd()) return false;
+
+	for (const auto Type : Types)
+	{
+		if (Peek(Offset).Type == Type)
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 
 FHLSLToken FHLSLSyntaxTree::Advance()
@@ -824,9 +852,19 @@ FHLSLToken FHLSLSyntaxTree::Advance()
 	return Previous();
 }
 
-FHLSLToken FHLSLSyntaxTree::Consume(EHLSLTokenType Type, FString ErrorMessage)
+FHLSLToken FHLSLSyntaxTree::Consume(const EHLSLTokenType Type, const FString& ErrorMessage)
 {
 	if (Check(Type)) return Advance();
+
+	throw Error(Peek(), ErrorMessage);
+}
+
+FHLSLToken FHLSLSyntaxTree::Consume(const TArray<EHLSLTokenType>& Types, const FString& ErrorMessage)
+{
+	if (Check(Types))
+	{
+		return Advance();
+	}
 
 	throw Error(Peek(), ErrorMessage);
 }

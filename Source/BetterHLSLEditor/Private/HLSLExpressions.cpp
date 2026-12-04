@@ -63,7 +63,32 @@ FString FTernary::Print() const
 
 FString FLiteral::Print() const
 {
-	return Value;
+	switch (Type)
+	{
+	case EValueType::Bool:
+		return "bool";
+
+	case EValueType::Half:
+		return "half";
+
+	case EValueType::Float:
+		return "float";
+
+	case EValueType::Double:
+		return "double";
+
+	case EValueType::Uint:
+		return "uint";
+
+	case EValueType::Int:
+		return "int";
+
+	case EValueType::String:
+		return "string";
+
+	default:
+		return "<Undefined>";
+	}
 }
 
 FString FGrouping::Print() const
