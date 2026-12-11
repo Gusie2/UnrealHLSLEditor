@@ -1,21 +1,41 @@
 ﻿#pragma once
 #include "BetterHLSLTokenizer.h"
 
+
+inline FString ToString(const EValueType ValueType)
+{
+	switch (ValueType)
+	{
+	case EValueType::Bool:
+		return "bool";
+
+	case EValueType::Half:
+		return "half";
+
+	case EValueType::Float:
+		return "float";
+
+	case EValueType::Double:
+		return "double";
+
+	case EValueType::Uint:
+		return "uint";
+
+	case EValueType::Int:
+		return "int";
+
+	case EValueType::String:
+		return "string";
+
+	default:
+		return "<Undefined>";
+	}
+}
+
 /*
  * The following classes are based on the book Crafting Interpreters by Robert Nystrom, chapter 5
  * https://craftinginterpreters.com/representing-code.html
  */
-
-enum class EValueType
-{
-	Bool,
-	Half,
-	Float,
-	Double,
-	Uint, // Also includes 'dword' types, since they are actually the same type
-	Int,
-	String
-};
 
 class FExpression
 {
@@ -25,7 +45,7 @@ public:
 
 	virtual bool IsAssignable() const = 0;
 
-	//virtual EValueType GetType() const = 0;
+	virtual FType GetType() const = 0;
 
 	// Debug function to print the tree as a string representation
 	virtual FString Print() const = 0;
@@ -42,6 +62,8 @@ public:
 
 	virtual bool IsAssignable() const override { return false; }
 
+	virtual FType GetType() const override;
+
 	FHLSLToken Operator;
 	TSharedPtr<FExpression> Child;
 };
@@ -50,8 +72,9 @@ class FCall : public FExpression
 {
 public:
 	FCall(const FHLSLToken& Callee, const FHLSLToken& ClosingParenthesis,
-	      const TArray<TSharedPtr<FExpression>>& Arguments) : Callee(Callee), ClosingParenthesis(ClosingParenthesis),
-	                                                          Arguments(Arguments)
+	      const TArray<TSharedPtr<FExpression>>& Arguments, const FType& ReturnType) : Callee(Callee),
+		ClosingParenthesis(ClosingParenthesis),
+		Arguments(Arguments), ReturnType(ReturnType)
 	{
 	}
 
@@ -59,9 +82,12 @@ public:
 
 	virtual bool IsAssignable() const override { return false; }
 
+	virtual FType GetType() const override;
+
 	FHLSLToken Callee;
 	FHLSLToken ClosingParenthesis;
 	TArray<TSharedPtr<FExpression>> Arguments;
+	FType ReturnType;
 };
 
 class FBinary : public FExpression
@@ -75,6 +101,8 @@ public:
 	virtual FString Print() const override;
 
 	virtual bool IsAssignable() const override { return false; }
+
+	virtual FType GetType() const override;
 
 	TSharedPtr<FExpression> Left;
 	FHLSLToken Operator;
@@ -92,6 +120,8 @@ public:
 	virtual FString Print() const override;
 
 	virtual bool IsAssignable() const override { return true; }
+
+	//virtual EValueType GetType() const override;
 
 private:
 	TSharedPtr<FExpression> Object;
@@ -111,6 +141,8 @@ public:
 
 	virtual bool IsAssignable() const override { return false; }
 
+	virtual FType GetType() const override;
+
 	TSharedPtr<FExpression> Boolean;
 	TSharedPtr<FExpression> TrueExpression;
 	TSharedPtr<FExpression> FalseExpression;
@@ -119,7 +151,7 @@ public:
 class FLiteral : public FExpression
 {
 public:
-	explicit FLiteral(const EValueType& Type) : Type(Type)
+	explicit FLiteral(const FType& Type) : Type(Type)
 	{
 	}
 
@@ -127,9 +159,9 @@ public:
 
 	virtual bool IsAssignable() const override { return false; }
 
-	virtual EValueType GetType() const { return Type; }
+	virtual FType GetType() const override { return Type; }
 
-	EValueType Type; // String representation of the literal value, as it is in the source code
+	FType Type; // String representation of the literal value, as it is in the source code
 };
 
 class FGrouping : public FExpression
@@ -142,6 +174,8 @@ public:
 	virtual FString Print() const override;
 
 	virtual bool IsAssignable() const override { return false; }
+
+	virtual FType GetType() const override;
 
 	TSharedPtr<FExpression> Expression;
 };
@@ -158,6 +192,8 @@ public:
 
 	virtual bool IsAssignable() const override { return true; }
 
+	virtual FType GetType() const override;
+
 	TSharedPtr<FExpression> Name;
 	FHLSLToken Operator;
 	TSharedPtr<FExpression> Value;
@@ -166,7 +202,7 @@ public:
 class FCast : public FExpression
 {
 public:
-	FCast(const FString& TypeName, const TSharedPtr<FExpression>& Expression) : TypeName(TypeName),
+	FCast(const FType& ResultingType, const TSharedPtr<FExpression>& Expression) : ResultingType(ResultingType),
 		Expression(Expression)
 	{
 	}
@@ -175,8 +211,10 @@ public:
 
 	virtual bool IsAssignable() const override { return false; }
 
+	virtual FType GetType() const override;
+
 private:
-	FString TypeName;
+	FType ResultingType;
 	TSharedPtr<FExpression> Expression;
 };
 
@@ -192,6 +230,8 @@ public:
 
 	virtual bool IsAssignable() const override { return true; }
 
+	//virtual EValueType GetType() const override;
+
 private:
 	TSharedPtr<FExpression> Indexee;
 	TSharedPtr<FExpression> Index;
@@ -200,7 +240,7 @@ private:
 class FVariable : public FExpression
 {
 public:
-	explicit FVariable(const FHLSLToken& Name) : Name(Name)
+	explicit FVariable(const FHLSLToken& Name, const FType& Type) : Name(Name), Type(Type)
 	{
 	}
 
@@ -208,7 +248,10 @@ public:
 
 	virtual bool IsAssignable() const override { return true; }
 
+	virtual FType GetType() const override;
+
 	FHLSLToken Name;
+	FType Type;
 };
 
 // Something to be thrown that we can recognize

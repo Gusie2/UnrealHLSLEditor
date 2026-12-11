@@ -170,7 +170,11 @@ void FBetterHLSLHighlighter::ProcessTokens(const TArray<FHLSLToken>& Tokens,
 			TokenStyle.SetColorAndOpacity(Colors.CustomTypeColor);
 			break;
 
-		case EHLSLTokenType::Number:
+		case EHLSLTokenType::HalfLiteral:
+		case EHLSLTokenType::FloatLiteral:
+		case EHLSLTokenType::DoubleLiteral:
+		case EHLSLTokenType::IntLiteral:
+		case EHLSLTokenType::UintLiteral:
 			RunInfo.Name = TEXT("SyntaxHighlight.HLSL.Number");
 			TokenStyle.SetColorAndOpacity(Colors.NumberColor);
 			break;

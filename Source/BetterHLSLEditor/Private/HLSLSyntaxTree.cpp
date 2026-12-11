@@ -2,6 +2,85 @@
 
 #include "BetterHLSLEditorWindow.h"
 
+namespace
+{
+	void FindDimensions(const FHLSLToken& Token, int32& OutWidth, int32& OutHeight)
+	{
+		FString TypeName = Token.Source;
+
+		auto It = TypeName.rbegin();
+		if (TChar<TCHAR>::IsDigit(*It))
+		{
+			// We have a vector or matrix
+
+			OutWidth = TChar<TCHAR>::ConvertCharDigitToInt(*It);
+
+			const TCHAR MaybeX = *(++It);
+			const TCHAR MaybeNumber = *(++It);
+
+			if (MaybeX == 'x' && TChar<TCHAR>::IsDigit(MaybeNumber))
+			{
+				// We have a matrix
+				OutHeight = TChar<TCHAR>::ConvertCharDigitToInt(MaybeNumber);
+			}
+		}
+		else
+		{
+			OutWidth = 1;
+			OutHeight = 1;
+		}
+	}
+
+	FType TypenameToFType(const FHLSLToken& Token)
+	{
+		switch (Token.Type)
+		{
+		case EHLSLTokenType::Bool:
+			{
+				int32 Width, Height;
+				FindDimensions(Token, Width, Height);
+				return FType(EValueType::Bool, Width, Height);
+			}
+
+		case EHLSLTokenType::Half:
+			{
+				int32 Width, Height;
+				FindDimensions(Token, Width, Height);
+				return FType(EValueType::Half, Width, Height);
+			}
+
+		default:
+		case EHLSLTokenType::Float:
+			{
+				int32 Width, Height;
+				FindDimensions(Token, Width, Height);
+				return FType(EValueType::Float, Width, Height);
+			}
+
+		case EHLSLTokenType::Double:
+			{
+				int32 Width, Height;
+				FindDimensions(Token, Width, Height);
+				return FType(EValueType::Double, Width, Height);
+			}
+
+		case EHLSLTokenType::Int:
+			{
+				int32 Width, Height;
+				FindDimensions(Token, Width, Height);
+				return FType(EValueType::Int, Width, Height);
+			}
+
+		case EHLSLTokenType::Uint:
+			{
+				int32 Width, Height;
+				FindDimensions(Token, Width, Height);
+				return FType(EValueType::Uint, Width, Height);
+			}
+		}
+	}
+}
+
 TArray<TSharedPtr<FStatement>> FHLSLSyntaxTree::Process(TArray<FHLSLToken> InTokens)
 {
 	Tokens = InTokens;
@@ -390,7 +469,7 @@ TSharedPtr<FStatement> FHLSLSyntaxTree::ForStatement()
 	}
 
 	// If there is no loop condition, assume true to make an infinite loop
-	if (!Condition) Condition = MakeShared<FLiteral>(EValueType::Bool);
+	if (!Condition) Condition = MakeShared<FLiteral>(FType(EValueType::Bool));
 	Body = MakeShared<FWhileStatement>(Condition, Body);
 
 	// If there is an initializer prepend it into a block before the while loop
@@ -429,6 +508,8 @@ TSharedPtr<FStatement> FHLSLSyntaxTree::ExpressionStatement()
 // variableDeclaration	→ TYPE IDENTIFIER ( "=" expression )? ";" ;
 TSharedPtr<FStatement> FHLSLSyntaxTree::VariableDeclaration()
 {
+	const FType VariableType = TypenameToFType(Previous());
+
 	FHLSLToken Name = Consume(EHLSLTokenType::CustomIdentifier, "Expected a variable identifier");
 
 	TSharedPtr<FExpression> Initializer = nullptr;
@@ -437,6 +518,14 @@ TSharedPtr<FStatement> FHLSLSyntaxTree::VariableDeclaration()
 	if (Match(EHLSLTokenType::Assignment))
 	{
 		Initializer = Expression();
+
+		if (VariableType != Initializer->GetType())
+		{
+			Error(Previous(), FString::Format(
+				      TEXT("Cannot assign expression of type {0} to variable of type {1}!"), {
+					      ToString(Initializer->GetType().ValueType), ToString(VariableType.ValueType)
+				      }));
+		}
 	}
 
 	Consume(EHLSLTokenType::SemiColon, "Missing ';' at the end of statement");
@@ -448,7 +537,7 @@ TSharedPtr<FStatement> FHLSLSyntaxTree::VariableDeclaration()
 	}
 	else
 	{
-		Scope->KnownIdentifiers.Add(Name.Source);
+		Scope->KnownIdentifiers.Add(Name.Source, VariableType);
 	}
 
 	return MakeShared<FVariableDeclarationStatement>(Name, Initializer);
@@ -682,9 +771,9 @@ TSharedPtr<FExpression> FHLSLSyntaxTree::Unary()
 	                                                    }, 1))
 	{
 		Advance(); // Consume the parenthesis
-		FHLSLToken TypeName = Advance(); // Consume the typename
+		const FHLSLToken TypeName = Advance(); // Consume the typename
 		Consume(EHLSLTokenType::RightParenthesis, "Expected right parenthesis after C-style cast");
-		return MakeShared<FCast>(TypeName.Source, Unary());
+		return MakeShared<FCast>(TypenameToFType(TypeName), Unary());
 	}
 
 	return PropertyAccess();
@@ -728,8 +817,9 @@ TSharedPtr<FExpression> FHLSLSyntaxTree::Call()
 		EHLSLTokenType::Double, EHLSLTokenType::Uint, EHLSLTokenType::Int
 	}))
 	{
+		const FHLSLToken Callee = Previous();
 		Consume(EHLSLTokenType::LeftParenthesis, "Expected '(' after function name");
-		return FinishCall(Previous());
+		return FinishCall(Callee);
 	}
 
 	return Primary();
@@ -750,7 +840,18 @@ TSharedPtr<FExpression> FHLSLSyntaxTree::FinishCall(FHLSLToken Callee)
 
 	// Used as a location for reporting errors in the function arguments
 	FHLSLToken RightParenthesis = Consume(EHLSLTokenType::RightParenthesis, "Expected ')' after function arguments.");
-	return MakeShared<FCall>(Callee, RightParenthesis, Arguments);
+
+	FType ReturnValue = FType(EValueType::Float);
+	if (Callee.Type == EHLSLTokenType::Function)
+	{
+		ReturnValue = HlslFunctions[Callee.Source];
+	}
+	else
+	{
+		ReturnValue = TypenameToFType(Callee);
+	}
+
+	return MakeShared<FCall>(Callee, RightParenthesis, Arguments, ReturnValue);
 }
 
 
@@ -758,7 +859,8 @@ TSharedPtr<FExpression> FHLSLSyntaxTree::FinishCall(FHLSLToken Callee)
 TSharedPtr<FExpression> FHLSLSyntaxTree::Primary()
 {
 	if (Match({
-		EHLSLTokenType::True, EHLSLTokenType::False, EHLSLTokenType::Number,
+		EHLSLTokenType::True, EHLSLTokenType::False, EHLSLTokenType::HalfLiteral, EHLSLTokenType::FloatLiteral,
+		EHLSLTokenType::DoubleLiteral, EHLSLTokenType::IntLiteral, EHLSLTokenType::UintLiteral,
 		EHLSLTokenType::String
 	}))
 	{
@@ -771,8 +873,24 @@ TSharedPtr<FExpression> FHLSLSyntaxTree::Primary()
 			break;
 
 		default:
-		case EHLSLTokenType::Number:
-			Type = EValueType::Double; // Number literals default to doubles
+		case EHLSLTokenType::FloatLiteral:
+			Type = EValueType::Float;
+			break;
+
+		case EHLSLTokenType::HalfLiteral:
+			Type = EValueType::Half;
+			break;
+
+		case EHLSLTokenType::DoubleLiteral:
+			Type = EValueType::Double;
+			break;
+
+		case EHLSLTokenType::IntLiteral:
+			Type = EValueType::Int;
+			break;
+
+		case EHLSLTokenType::UintLiteral:
+			Type = EValueType::Uint;
 			break;
 
 		case EHLSLTokenType::String:
@@ -780,17 +898,18 @@ TSharedPtr<FExpression> FHLSLSyntaxTree::Primary()
 			break;
 		}
 
-		return MakeShared<FLiteral>(Type);
+		return MakeShared<FLiteral>(FType(Type));
 	}
 
 	if (Match(EHLSLTokenType::CustomIdentifier))
 	{
-		if (!Scope->ContainsInclusive(Previous().Source))
+		FType VariableType(EValueType::Float);
+		if (!Scope->ContainsInclusive(Previous().Source, VariableType))
 		{
 			throw Error(Previous(), "Unknown identifier");
 		}
 
-		return MakeShared<FVariable>(Previous());
+		return MakeShared<FVariable>(Previous(), VariableType);
 	}
 
 	if (Match(EHLSLTokenType::LeftParenthesis))

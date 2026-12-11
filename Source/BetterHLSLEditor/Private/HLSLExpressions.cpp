@@ -11,6 +11,12 @@ FString FUnary::Print() const
 	return Builder.ToString();
 }
 
+FType FUnary::GetType() const
+{
+	// There are no unary operators that change the type of their operand
+	return Child->GetType();
+}
+
 FString FCall::Print() const
 {
 	TStringBuilder<128> Builder;
@@ -26,6 +32,11 @@ FString FCall::Print() const
 	return Builder.ToString();
 }
 
+FType FCall::GetType() const
+{
+	return ReturnType;
+}
+
 FString FBinary::Print() const
 {
 	TStringBuilder<128> Builder;
@@ -37,6 +48,11 @@ FString FBinary::Print() const
 	Builder.Append(Right->Print());
 	Builder.Append(")");
 	return Builder.ToString();
+}
+
+FType FBinary::GetType() const
+{
+	return Left->GetType();
 }
 
 FString FObjectAccess::Print() const
@@ -61,34 +77,16 @@ FString FTernary::Print() const
 	return Builder.ToString();
 }
 
+FType FTernary::GetType() const
+{
+	// The true and false expression are always of the same type
+	// So we can always return the type of one of them
+	return TrueExpression->GetType();
+}
+
 FString FLiteral::Print() const
 {
-	switch (Type)
-	{
-	case EValueType::Bool:
-		return "bool";
-
-	case EValueType::Half:
-		return "half";
-
-	case EValueType::Float:
-		return "float";
-
-	case EValueType::Double:
-		return "double";
-
-	case EValueType::Uint:
-		return "uint";
-
-	case EValueType::Int:
-		return "int";
-
-	case EValueType::String:
-		return "string";
-
-	default:
-		return "<Undefined>";
-	}
+	return ToString(Type.ValueType);
 }
 
 FString FGrouping::Print() const
@@ -98,6 +96,11 @@ FString FGrouping::Print() const
 	Builder.Append(Expression->Print());
 	Builder.Append(")");
 	return Builder.ToString();
+}
+
+FType FGrouping::GetType() const
+{
+	return Expression->GetType();
 }
 
 FString FAssign::Print() const
@@ -113,15 +116,28 @@ FString FAssign::Print() const
 	return Builder.ToString();
 }
 
+FType FAssign::GetType() const
+{
+	return Name->GetType();
+}
+
 FString FCast::Print() const
 {
 	TStringBuilder<128> Builder;
 	Builder.Append("(Cast ");
 	Builder.Append(Expression->Print());
 	Builder.Append(" to ");
-	Builder.Append(TypeName);
+	Builder.Append(ToString(ResultingType.ValueType));
 	Builder.Append(")");
 	return Builder.ToString();
+}
+
+FType FCast::GetType() const
+{
+	// A cast expression assumes that the cast is possible
+	// If it isn't, it is a runtime error and not a compiler error
+
+	return ResultingType;
 }
 
 FString FArrayIndex::Print() const
@@ -138,4 +154,9 @@ FString FArrayIndex::Print() const
 FString FVariable::Print() const
 {
 	return Name.Source;
+}
+
+FType FVariable::GetType() const
+{
+	return Type;
 }

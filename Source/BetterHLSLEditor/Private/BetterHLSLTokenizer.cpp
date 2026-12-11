@@ -306,16 +306,41 @@ void FBetterHLSLTokenizer::Number()
 		Advance(); // Consume the "."
 
 		while (TChar<TCHAR>::IsDigit(Peek())) Advance();
-	}
 
-	AddToken(EHLSLTokenType::Number);
+		if (Match('L') || Match('l')) // Double suffix
+		{
+			AddToken(EHLSLTokenType::DoubleLiteral);
+		}
+		else if (Match('H') || Match('h')) // Half suffix
+		{
+			AddToken(EHLSLTokenType::HalfLiteral);
+		}
+		else
+		{
+			Match('F');
+			Match('f');
+			AddToken(EHLSLTokenType::FloatLiteral);
+		}
+	}
+	else
+	{
+		// No decimal, this is an int
+		if (Match('U') || Match('u'))
+		{
+			AddToken(EHLSLTokenType::UintLiteral);
+		}
+		else
+		{
+			AddToken(EHLSLTokenType::IntLiteral);
+		}
+	}
 }
 
 void FBetterHLSLTokenizer::Identifier()
 {
 	while (TChar<TCHAR>::IsAlnum(Peek()) || TChar<TCHAR>::IsUnderscore(Peek())) Advance();
 
-	FString IdentifierName = Source.Mid(StartIndex, CurrentIndex - StartIndex);
+	const FString IdentifierName = Source.Mid(StartIndex, CurrentIndex - StartIndex);
 
 	EHLSLTokenType TokenType = EHLSLTokenType::CustomIdentifier;
 

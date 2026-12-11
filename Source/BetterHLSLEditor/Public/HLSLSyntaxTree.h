@@ -69,15 +69,21 @@ struct FVariableScope
 	TSharedPtr<FVariableScope> Enclosing = nullptr;
 
 	// Checks all scopes, including higher ones. Used when assigning or evaluating.
-	bool ContainsInclusive(const FString& Identifier) const
+	bool ContainsInclusive(const FString& Identifier, FType& OutType) const
 	{
-		return KnownIdentifiers.Contains(Identifier) || (Enclosing && Enclosing->ContainsInclusive(Identifier));
+		if (KnownIdentifiers.Contains(Identifier))
+		{
+			OutType = KnownIdentifiers[Identifier];
+			return true;
+		}
+
+		return Enclosing && Enclosing->ContainsInclusive(Identifier, OutType);
 	}
 
 	// Only checks the current scope, with no regard for higher scopes. Used when defining new variables
 	bool ContainsExclusive(const FString& Identifier) const { return KnownIdentifiers.Contains(Identifier); }
 
-	TArray<FString> KnownIdentifiers = {};
+	TMap<FString, FType> KnownIdentifiers = {};
 };
 
 struct FError;
